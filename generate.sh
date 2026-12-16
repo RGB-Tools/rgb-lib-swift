@@ -11,6 +11,35 @@ PROFILE="release"
 MACOS_DEPLOYMENT_TARGET="12.0"
 IOS_DEPLOYMENT_TARGET="16.0"
 
+# --bindings-only only generates the Swift bindings, which also works outside
+# of macOS, e.g. to update them after an rgb-lib update
+BINDINGS_ONLY=false
+case "${1:-}" in
+  "") ;;
+  --bindings-only) BINDINGS_ONLY=true ;;
+  *)
+    echo "usage: $0 [--bindings-only]" >&2
+    exit 2
+    ;;
+esac
+
+# generates the bindings with the given bindgen command. Formatting is disabled
+# so the bindings are the same wherever they're generated, which allows CI to
+# check the committed ones are up to date
+generate_bindings() {
+  echo "Generating Swift bindings..."
+  "$@" generate $RGBLIBFFI_PATH/src/rgb-lib.udl \
+    --language swift --no-format --out-dir ./Sources/RgbLib
+  mv Sources/RgbLib/rgb_lib.swift Sources/RgbLib/RgbLib.swift
+}
+
+if [ "$BINDINGS_ONLY" = true ]; then
+  generate_bindings cargo run "${MANIFEST_PATH[@]}" --bin rgb-lib-uniffi-bindgen
+  # the header and modulemap are only needed to assemble the xcframework
+  rm Sources/RgbLib/rgb_libFFI.h Sources/RgbLib/rgb_libFFI.modulemap
+  exit 0
+fi
+
 rm -rf "${XCFRAMEWORK_PATH:?}"/*/
 
 echo "Installing/updating rust components..."
@@ -53,15 +82,9 @@ for target in "${TARGET_TRIPLES[@]}"; do
 done
 
 # the bindings are generated with the bindgen tool built along with the lib for
-# this machine, which avoids building all the dependencies once more. Formatting
-# is disabled so the bindings are the same wherever they're generated, which
-# allows CI to check the committed ones are up to date
-echo "Generating Swift bindings..."
+# this machine, which avoids building all the dependencies once more
 HOST_TARGET=$(rustc -vV | sed -n 's/^host: //p')
-"$RGBLIBFFI_PATH/target/$HOST_TARGET/$PROFILE/rgb-lib-uniffi-bindgen" generate \
-  $RGBLIBFFI_PATH/src/rgb-lib.udl \
-  --language swift --no-format --out-dir ./Sources/RgbLib
-mv Sources/RgbLib/rgb_lib.swift Sources/RgbLib/RgbLib.swift
+generate_bindings "$RGBLIBFFI_PATH/target/$HOST_TARGET/$PROFILE/rgb-lib-uniffi-bindgen"
 
 echo "Create lipo static libs for ios-sim to support M1"
 mkdir -p $RGBLIBFFI_PATH/target/lipo-ios-sim/$PROFILE

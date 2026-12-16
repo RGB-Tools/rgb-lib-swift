@@ -24,6 +24,13 @@ git submodule update --init
 ./generate.sh
 ```
 
+Building the FFI ZIP requires macOS. To only generate the bindings, which also
+works on other systems (e.g. to update them after an rgb-lib update), run:
+
+```shell
+./generate.sh --bindings-only
+```
+
 Then update the `Package.swift` file with the new expected URL for the ZIP
 file and new checksum as shown at the end of the `generate.sh` script.
 For example:
