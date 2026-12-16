@@ -1,0 +1,100 @@
+name: Prepare release
+
+# builds and tests the xcframework like the Build workflow, then creates a draft
+# release with it. The draft says how to update Package.swift, then pushing the
+# tag makes the Release workflow publish it (see the README)
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (e.g. 0.3.0-beta.8)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  # fails before the long build if the version can't be released
+  check:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check the version is valid and not released yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::invalid version '$VERSION'"
+            exit 1
+          fi
+          # matching-refs also returns the tags starting with the version
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION" --jq '.[].ref')
+          if grep -qFx "refs/tags/$VERSION" <<< "$tags"; then
+            echo "::error::tag $VERSION already exists"
+            exit 1
+          fi
+
+  build:
+    name: Build
+    needs: check
+    uses: ./.github/workflows/build.yml
+
+  draft:
+    name: Create the draft release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ZIP: rgb_libFFI.xcframework.zip
+    steps:
+      - name: Download the xcframework
+        uses: actions/download-artifact@v8
+        with:
+          name: xcframework
+
+      # drafts have no tag yet: it's created by the maintainer, on a commit
+      # updating Package.swift. The draft points to the commit the xcframework
+      # was built from, which the Release workflow checks
+      - name: Create the draft release
+        run: |
+          checksum=$(sha256sum "$ZIP" | cut -d ' ' -f 1)
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$VERSION/$ZIP"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+          # a draft for the same version comes from a previous run, replace it
+          drafts=$(gh api "repos/$GH_REPO/releases" --paginate \
+            --jq ".[] | select(.draft and .tag_name == \"$VERSION\") | .id")
+          for id in $drafts; do
+            echo "::notice::replacing the existing draft release $id"
+            gh api -X DELETE "repos/$GH_REPO/releases/$id"
+          done
+
+          cat << EOF > "$RUNNER_TEMP/notes.md"
+          Draft built from $GITHUB_SHA by $run_url
+
+          To publish it, update the binary target in \`Package.swift\`:
+          \`\`\`swift
+                 url: "$url",
+                 checksum: "$checksum")
+          \`\`\`
+          then commit, tag the commit as \`$VERSION\` and push the tag on its own
+          (GitHub runs no workflow when more than 3 tags are pushed at once). The
+          Release workflow checks the tag matches this draft and runs the smoke
+          test on it, then publishes it.
+          EOF
+
+          release_url=$(gh release create "$VERSION" "$ZIP" --draft \
+            --target "$GITHUB_SHA" --title "$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md")
+          {
+            echo "Draft release: $release_url"
+            echo
+            cat "$RUNNER_TEMP/notes.md"
+          } >> "$GITHUB_STEP_SUMMARY"

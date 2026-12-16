@@ -1,0 +1,161 @@
+name: Release
+
+# publishes the draft release created by the Prepare release workflow when its
+# tag is pushed, once checked that Package.swift points to its xcframework and
+# that the smoke test passes on the tag with it (see the README)
+on:
+  push:
+    tags: [ "[0-9]*" ]
+
+permissions:
+  contents: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  VERSION: ${{ github.ref_name }}
+  ZIP: rgb_libFFI.xcframework.zip
+
+jobs:
+  check:
+    name: Check the tag matches the draft release
+    runs-on: ubuntu-24.04
+    permissions:
+      # draft releases are only visible with write access
+      contents: write
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+      commit: ${{ steps.draft.outputs.commit }}
+    steps:
+      # the whole history is needed to compare the tag with the commit the
+      # xcframework was built from
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Find the draft release
+        id: draft
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::invalid version '$VERSION'"
+            exit 1
+          fi
+          gh api "repos/$GH_REPO/releases" --paginate \
+            --jq ".[] | select(.draft and .tag_name == \"$VERSION\")" \
+            | jq -s . > "$RUNNER_TEMP/drafts.json"
+          count=$(jq length "$RUNNER_TEMP/drafts.json")
+          if [ "$count" -ne 1 ]; then
+            echo "::error::found $count draft releases for $VERSION instead of one, run the Prepare release workflow first"
+            exit 1
+          fi
+          {
+            echo "id=$(jq -r '.[0].id' "$RUNNER_TEMP/drafts.json")"
+            echo "commit=$(jq -r '.[0].target_commitish' "$RUNNER_TEMP/drafts.json")"
+            echo "asset=$(jq -r --arg zip "$ZIP" \
+              '.[0].assets[] | select(.name == $zip) | .id' "$RUNNER_TEMP/drafts.json")"
+          } >> "$GITHUB_OUTPUT"
+
+      # the xcframework is built from the rgb-lib submodule and generate.sh, and
+      # matches the bindings, so these can't have changed since
+      - name: Check the tag has the sources the xcframework was built from
+        env:
+          BUILD_COMMIT: ${{ steps.draft.outputs.commit }}
+        run: |
+          if ! git cat-file -e "$BUILD_COMMIT^{commit}"; then
+            echo "::error::the commit the xcframework was built from ($BUILD_COMMIT) is not in the repository"
+            exit 1
+          fi
+          if ! git diff --quiet "$BUILD_COMMIT" HEAD -- rgb-lib generate.sh Sources; then
+            git diff --stat "$BUILD_COMMIT" HEAD -- rgb-lib generate.sh Sources
+            echo "::error::the sources changed since the xcframework was built from $BUILD_COMMIT, run the Prepare release workflow again"
+            exit 1
+          fi
+
+      - name: Check Package.swift points to the draft xcframework
+        env:
+          ASSET_ID: ${{ steps.draft.outputs.asset }}
+        run: |
+          if [ -z "$ASSET_ID" ]; then
+            echo "::error::the draft release has no $ZIP"
+            exit 1
+          fi
+          gh api -H "Accept: application/octet-stream" \
+            "repos/$GH_REPO/releases/assets/$ASSET_ID" > "$ZIP"
+          expected_checksum=$(sha256sum "$ZIP" | cut -d ' ' -f 1)
+          expected_url="https://github.com/$GITHUB_REPOSITORY/releases/download/$VERSION/$ZIP"
+
+          url=$(sed -nE 's/^[[:space:]]*url: "([^"]*)",?$/\1/p' Package.swift)
+          checksum=$(sed -nE 's/^[[:space:]]*checksum: "([^"]*)"\)?,?$/\1/p' Package.swift)
+          failed=false
+          if [ "$url" != "$expected_url" ]; then
+            echo "::error file=Package.swift::the binary target URL is '$url' instead of '$expected_url'"
+            failed=true
+          fi
+          if [ "$checksum" != "$expected_checksum" ]; then
+            echo "::error file=Package.swift::the binary target checksum is '$checksum' instead of '$expected_checksum'"
+            failed=true
+          fi
+          [ "$failed" = false ]
+
+      # for the smoke test, which can't download it from the draft release
+      - name: Upload the xcframework
+        uses: actions/upload-artifact@v7
+        with:
+          name: xcframework
+          path: ${{ env.ZIP }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # the xcframework was tested when the draft was created, but the tag can have
+  # other changes (e.g. to Package.swift or to the test), so it's tested again
+  # before publishing
+  test:
+    name: Smoke test
+    needs: check
+    uses: ./.github/workflows/smoke-test.yml
+
+  publish:
+    name: Publish the release
+    needs: [ check, test ]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      # a version with a pre-release suffix (e.g. -beta.1) is published as a
+      # pre-release once the latest release is a stable one, so it doesn't
+      # replace it as the latest release
+      - name: Check if the release is a pre-release
+        id: prerelease
+        run: |
+          prerelease=false
+          if [[ "$VERSION" == *-* ]]; then
+            if latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2> "$RUNNER_TEMP/error"); then
+              echo "the latest release is $latest"
+              if [[ "$latest" != *-* ]]; then
+                prerelease=true
+              fi
+            elif grep -q "HTTP 404" "$RUNNER_TEMP/error"; then
+              echo "there's no latest release"
+            else
+              cat "$RUNNER_TEMP/error" >&2
+              exit 1
+            fi
+          fi
+          echo "publishing $VERSION with prerelease=$prerelease"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
+      # the draft notes are instructions for the maintainer, so they're replaced
+      - name: Publish the release
+        env:
+          RELEASE_ID: ${{ needs.check.outputs.id }}
+          BUILD_COMMIT: ${{ needs.check.outputs.commit }}
+          PRERELEASE: ${{ steps.prerelease.outputs.prerelease }}
+        run: |
+          gh api -X PATCH "repos/$GH_REPO/releases/$RELEASE_ID" \
+            -f tag_name="$VERSION" \
+            -F draft=false \
+            -F prerelease="$PRERELEASE" \
+            -f body="The xcframework was built from $BUILD_COMMIT." \
+            --jq .html_url

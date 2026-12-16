@@ -11,10 +11,9 @@ its GitHub repository (https://github.com/RGB-Tools/rgb-lib-swift) and select
 one of the release versions.
 You may then import and use the `RgbLib` library in your Swift code.
 
-## Build and publish
+## Build
 
-If you are a maintainer of this project or want to build and publish this
-project to your own Github repository use the following steps:
+To build the bindings and the FFI ZIP (`rgb_libFFI.xcframework.zip`):
 
 ```shell
 # Update the submodule
@@ -31,23 +30,42 @@ works on other systems (e.g. to update them after an rgb-lib update), run:
 ./generate.sh --bindings-only
 ```
 
-Then update the `Package.swift` file with the new expected URL for the ZIP
-file and new checksum as shown at the end of the `generate.sh` script.
-For example:
-```swift
-.binaryTarget(
-   name: "rgb_libFFI",
-   url: "https://github.com/RGB-Tools/rgb-lib-swift/releases/download/0.3.0-beta.7/rgb_libFFI.xcframework.zip",
-   checksum: "d3da4d3e24cd3ea2c88ba15a092d6e29b13f96fd116bf7b5a50cb3595eaa8f0e"),
-```
+## Release
 
-Commit the changed `Package.swift` file, then tag the commit with the new
-version number.
+Releases are built and published by CI, so they don't require macOS. If you
+are a maintainer of this project, or want to publish it to your own GitHub
+repository, use the following steps:
 
-Finally, create a GitHub release for your new tag and upload the newly created
-ZIP to the new GitHub release and publish the release.
+1. Commit the changes to release, such as an rgb-lib submodule update with the
+   regenerated bindings, and push them.
+2. Run the `Prepare release` workflow on the branch to release, with the new
+   version, from the GitHub Actions tab or with:
+   ```shell
+   gh workflow run prepare-release.yml --ref master -f version=<version>
+   ```
+   It builds the FFI ZIP and runs the smoke test on it like the `Build`
+   workflow, then creates a draft release with the ZIP.
+3. Update the binary target URL and checksum in `Package.swift` as shown in the
+   draft release description, commit the change, tag the commit with the new
+   version and push the commit, then the tag on its own:
+   ```shell
+   git push origin <version>
+   ```
+   GitHub runs no workflow when more than 3 tags are pushed at once, so avoid
+   `git push --tags`.
+4. The `Release` workflow, run on the tag push, checks the tag has the sources
+   the ZIP was built from (the rgb-lib submodule, `generate.sh` and the
+   bindings) and that `Package.swift` points to the ZIP, then runs the smoke
+   test on the tag with the ZIP and, if it passes, publishes the release.
+   Once a stable version has been released, versions with a pre-release suffix
+   (e.g. `-beta.1`) are published as pre-releases, so they don't replace it as
+   the latest release.
 
-Now you can test the new package in Xcode.
+If the `Release` workflow fails, delete the tag, fix the problem (running the
+`Prepare release` workflow again if the sources changed) and push the tag
+again.
+
+Once the release is published, you can test the new package in Xcode.
 If you get an error you might need to reset the Xcode package caches:
 `File -> Packages -> Reset Package Caches`.
 
@@ -80,8 +98,9 @@ The scheme and simulator names depend on the local setup and change with the
 Xcode version: `xcodebuild -list` lists the schemes (usually `RgbLib`) and
 `xcrun simctl list devices available` lists the simulators.
 
-The test is run in CI on each push and pull request by the `Build` workflow,
-on macOS and on the iOS simulator, on both arm64 and x86_64. The workflow also
+The test is run in CI on macOS and on the iOS simulator, on both arm64 and
+x86_64, by the `Build` workflow on each push and pull request and by the
+`Release` workflow before publishing a release. The `Build` workflow also
 checks the committed bindings match the rgb-lib submodule.
 
 

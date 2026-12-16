@@ -1,0 +1,84 @@
+name: Smoke test
+
+# runs the smoke test against the xcframework uploaded as the xcframework
+# artifact by the calling workflow (Build or Release), on macOS and on the iOS
+# simulator, for both architectures
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }
+          - { arch: x86_64, runner: macos-15-intel }
+    env:
+      # use the downloaded xcframework instead of the released one (see
+      # Package.swift)
+      RGB_LIB_LOCAL_XCFRAMEWORK: 1
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download the xcframework
+        uses: actions/download-artifact@v8
+        with:
+          name: xcframework
+
+      - name: Extract the xcframework
+        id: extract
+        run: unzip -q -o rgb_libFFI.xcframework.zip
+
+      - name: Run the smoke test on macOS
+        run: swift test
+
+      # the simulator is picked among the available ones, as their names change
+      # with the Xcode version: the iPhone with the newest iOS runtime not newer
+      # than the simulator SDK, or with the newest runtime if there's none.
+      # This also runs if the macOS test fails, but not if the setup did
+      - name: Find the scheme and an iOS simulator
+        id: xcode
+        if: ${{ !cancelled() && steps.extract.outcome == 'success' }}
+        run: |
+          xcodebuild -list -json > "$RUNNER_TEMP/list.json"
+          scheme=$(jq -r '.workspace.schemes | if index("RgbLib-Package") then "RgbLib-Package" else "RgbLib" end' "$RUNNER_TEMP/list.json")
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          simulator=$(xcrun simctl list devices available --json | jq -r --arg sdk "$sdk" '
+            ($sdk | split(".") | map(tonumber)) as $sdk
+            | [.devices | to_entries[]
+               | (.key | capture("\\.iOS-(?<v>[0-9-]+)$").v | split("-") | map(tonumber)) as $v
+               | .value[] | select(.name | startswith("iPhone"))
+               | {udid, v: $v, supported: ($v <= $sdk)}]
+            | sort_by([.supported, .v]) | last // empty | .udid')
+          if [ -z "$simulator" ]; then
+            echo "::error::no iOS simulator available"
+            exit 1
+          fi
+          echo "using scheme $scheme and simulator $simulator (simulator SDK $sdk)"
+          echo "scheme=$scheme" >> "$GITHUB_OUTPUT"
+          echo "simulator=$simulator" >> "$GITHUB_OUTPUT"
+
+      - name: Run the smoke test on the iOS simulator
+        if: ${{ !cancelled() && steps.xcode.outcome == 'success' }}
+        run: |
+          xcodebuild test \
+            -scheme "${{ steps.xcode.outputs.scheme }}" \
+            -destination "id=${{ steps.xcode.outputs.simulator }}"
+
+      # the smoke test can't run on a device, but linking it checks the device
+      # library doesn't miss any symbol
+      - name: Link the smoke test for iOS devices
+        if: ${{ !cancelled() && steps.xcode.outcome == 'success' && matrix.arch == 'arm64' }}
+        run: |
+          xcodebuild build-for-testing \
+            -scheme "${{ steps.xcode.outputs.scheme }}" \
+            -destination generic/platform=iOS \
+            CODE_SIGNING_ALLOWED=NO
