@@ -27,8 +27,17 @@ let package = Package(
            name: "rgb_libFFI",
            url: "https://github.com/RGB-Tools/rgb-lib-swift/releases/download/0.3.0-beta.7/rgb_libFFI.xcframework.zip",
            checksum: "d3da4d3e24cd3ea2c88ba15a092d6e29b13f96fd116bf7b5a50cb3595eaa8f0e"),
+        // the FFI library is a static Rust library, so the system libraries it
+        // depends on need to be linked by the apps using the package
         .target(
             name: "RgbLib",
-            dependencies: ["rgb_libFFI"]),
+            dependencies: ["rgb_libFFI"],
+            linkerSettings: [
+                .linkedLibrary("c++"),
+                .linkedLibrary("iconv"),
+                .linkedFramework("CoreFoundation"),
+                .linkedFramework("Security"),
+                .linkedFramework("SystemConfiguration"),
+            ]),
     ]
 )
