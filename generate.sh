@@ -7,6 +7,10 @@ MANIFEST_PATH=(--manifest-path "$RGBLIBFFI_PATH/Cargo.toml")
 XCFRAMEWORK_PATH="rgb_libFFI.xcframework"
 PROFILE="release"
 
+# keep in sync with the platforms in Package.swift
+MACOS_DEPLOYMENT_TARGET="12.0"
+IOS_DEPLOYMENT_TARGET="16.0"
+
 rm -rf "${XCFRAMEWORK_PATH:?}"/*/
 
 echo "Installing/updating rust components..."
@@ -23,13 +27,29 @@ TARGET_TRIPLES=(
 )
 for target in "${TARGET_TRIPLES[@]}"; do
   echo "Build rgb-lib uniffi lib for target $target"
-  if [ "$target" == "aarch64-apple-ios" ]; then
-    IPHONEOS_DEPLOYMENT_TARGET=16.0 CFLAGS="-mios-version-min=16.0" \
-      CXXFLAGS="-mios-version-min=16.0" \
-      cargo build "${MANIFEST_PATH[@]}" --target "$target" --profile "$PROFILE"
-  else
+  # clang also reads the deployment targets from the environment and then
+  # builds C code compiled without explicit target flags (e.g. the aws-lc build
+  # checks) for that platform, so the iOS one is only set for the device lib.
+  # The simulator libs keep the rust default, which is older and so works with
+  # the package one
+  case "$target" in
+    *-apple-darwin)
+      target_env=(MACOSX_DEPLOYMENT_TARGET="$MACOS_DEPLOYMENT_TARGET")
+      ;;
+    aarch64-apple-ios)
+      target_env=(
+        IPHONEOS_DEPLOYMENT_TARGET="$IOS_DEPLOYMENT_TARGET"
+        CFLAGS_aarch64_apple_ios="-mios-version-min=$IOS_DEPLOYMENT_TARGET"
+        CXXFLAGS_aarch64_apple_ios="-mios-version-min=$IOS_DEPLOYMENT_TARGET"
+      )
+      ;;
+    *)
+      target_env=()
+      ;;
+  esac
+  # the expansion handles the empty array with set -u on bash 3 (macOS)
+  env ${target_env[@]+"${target_env[@]}"} \
     cargo build "${MANIFEST_PATH[@]}" --target "$target" --profile "$PROFILE"
-  fi
 done
 
 # the bindings are generated with the bindgen tool built along with the lib for
