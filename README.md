@@ -44,6 +44,39 @@ Now you can test the new package in Xcode.
 If you get an error you might need to reset the Xcode package caches:
 `File -> Packages -> Reset Package Caches`.
 
+## Test
+
+The `SmokeTests` class contains a smoke test for the bindings, which exercises
+the API with operations requiring no external service (indexer, proxy, ...).
+Its purpose is to catch an rgb-lib update breaking the bindings: a native
+library that doesn't link or load, a changed or removed API, a broken type or
+error conversion. Anything requiring a regtest environment is covered by the
+rgb-lib test suite instead.
+
+By default the package uses the xcframework published in the GitHub release.
+To test the one built by `./generate.sh` instead, set the
+`RGB_LIB_LOCAL_XCFRAMEWORK` environment variable to `1`. To run the test on
+macOS:
+
+```shell
+RGB_LIB_LOCAL_XCFRAMEWORK=1 swift test
+```
+
+To run it on an iOS simulator:
+
+```shell
+RGB_LIB_LOCAL_XCFRAMEWORK=1 xcodebuild test -scheme <scheme> \
+  -destination 'platform=iOS Simulator,name=<simulator>'
+```
+
+The scheme and simulator names depend on the local setup and change with the
+Xcode version: `xcodebuild -list` lists the schemes (usually `RgbLib`) and
+`xcrun simctl list devices available` lists the simulators.
+
+The test is run in CI on each push and pull request by the `Build` workflow,
+on macOS and on the iOS simulator, on both arm64 and x86_64. The workflow also
+checks the committed bindings match the rgb-lib submodule.
+
 
 [rgb-lib]: https://github.com/RGB-Tools/rgb-lib
 [rgb-lib-uniffi]: https://github.com/RGB-Tools/rgb-lib/tree/master/bindings/uniffi

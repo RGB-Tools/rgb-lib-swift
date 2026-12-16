@@ -1,3 +1,4 @@
+/.build
 /.swiftpm
 /rgb_libFFI.xcframework.zip
 /rgb_libFFI.xcframework/*/
