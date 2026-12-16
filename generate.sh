@@ -5,20 +5,13 @@ set -euo pipefail
 RGBLIBFFI_PATH="./rgb-lib/bindings/uniffi"
 MANIFEST_PATH=(--manifest-path "$RGBLIBFFI_PATH/Cargo.toml")
 XCFRAMEWORK_PATH="rgb_libFFI.xcframework"
+PROFILE="release"
 
 rm -rf "${XCFRAMEWORK_PATH:?}"/*/
 
 echo "Installing/updating rust components..."
 rustup target add aarch64-apple-ios x86_64-apple-ios aarch64-apple-ios-sim
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
-
-# formatting is disabled so the bindings are the same wherever they're
-# generated, which allows CI to check the committed ones are up to date
-echo "Generating Swift bindings..."
-cargo run "${MANIFEST_PATH[@]}" \
-  --bin rgb-lib-uniffi-bindgen generate $RGBLIBFFI_PATH/src/rgb-lib.udl \
-  --language swift --no-format --out-dir ./Sources/RgbLib
-mv Sources/RgbLib/rgb_lib.swift Sources/RgbLib/RgbLib.swift
 
 echo "Building rgb-lib uniffi libs for Apple targets..."
 TARGET_TRIPLES=(
@@ -33,23 +26,34 @@ for target in "${TARGET_TRIPLES[@]}"; do
   if [ "$target" == "aarch64-apple-ios" ]; then
     IPHONEOS_DEPLOYMENT_TARGET=16.0 CFLAGS="-mios-version-min=16.0" \
       CXXFLAGS="-mios-version-min=16.0" \
-      cargo build "${MANIFEST_PATH[@]}" --target "$target"
+      cargo build "${MANIFEST_PATH[@]}" --target "$target" --profile "$PROFILE"
   else
-    cargo build "${MANIFEST_PATH[@]}" --target "$target"
+    cargo build "${MANIFEST_PATH[@]}" --target "$target" --profile "$PROFILE"
   fi
 done
 
+# the bindings are generated with the bindgen tool built along with the lib for
+# this machine, which avoids building all the dependencies once more. Formatting
+# is disabled so the bindings are the same wherever they're generated, which
+# allows CI to check the committed ones are up to date
+echo "Generating Swift bindings..."
+HOST_TARGET=$(rustc -vV | sed -n 's/^host: //p')
+"$RGBLIBFFI_PATH/target/$HOST_TARGET/$PROFILE/rgb-lib-uniffi-bindgen" generate \
+  $RGBLIBFFI_PATH/src/rgb-lib.udl \
+  --language swift --no-format --out-dir ./Sources/RgbLib
+mv Sources/RgbLib/rgb_lib.swift Sources/RgbLib/RgbLib.swift
+
 echo "Create lipo static libs for ios-sim to support M1"
-mkdir -p $RGBLIBFFI_PATH/target/lipo-ios-sim/debug
-lipo $RGBLIBFFI_PATH/target/aarch64-apple-ios-sim/debug/librgblibuniffi.a \
-  $RGBLIBFFI_PATH/target/x86_64-apple-ios/debug/librgblibuniffi.a -create \
-  -output $RGBLIBFFI_PATH/target/lipo-ios-sim/debug/librgblibuniffi.a
+mkdir -p $RGBLIBFFI_PATH/target/lipo-ios-sim/$PROFILE
+lipo $RGBLIBFFI_PATH/target/aarch64-apple-ios-sim/$PROFILE/librgblibuniffi.a \
+  $RGBLIBFFI_PATH/target/x86_64-apple-ios/$PROFILE/librgblibuniffi.a -create \
+  -output $RGBLIBFFI_PATH/target/lipo-ios-sim/$PROFILE/librgblibuniffi.a
 
 echo "Create lipo static libs for macos to support M1"
-mkdir -p $RGBLIBFFI_PATH/target/lipo-macos/debug
-lipo $RGBLIBFFI_PATH/target/aarch64-apple-darwin/debug/librgblibuniffi.a \
-  $RGBLIBFFI_PATH/target/x86_64-apple-darwin/debug/librgblibuniffi.a -create \
-  -output $RGBLIBFFI_PATH/target/lipo-macos/debug/librgblibuniffi.a
+mkdir -p $RGBLIBFFI_PATH/target/lipo-macos/$PROFILE
+lipo $RGBLIBFFI_PATH/target/aarch64-apple-darwin/$PROFILE/librgblibuniffi.a \
+  $RGBLIBFFI_PATH/target/x86_64-apple-darwin/$PROFILE/librgblibuniffi.a -create \
+  -output $RGBLIBFFI_PATH/target/lipo-macos/$PROFILE/librgblibuniffi.a
 
 XCFRAMEWORK_LIBS=("ios-arm64" "ios-arm64_x86_64-simulator" "macos-arm64_x86_64")
 for lib in "${XCFRAMEWORK_LIBS[@]}"; do
@@ -78,9 +82,9 @@ EOF
 done
 
 echo "Copy librgblibuniffi.a files to $XCFRAMEWORK_PATH/rgb_libFFI"
-cp $RGBLIBFFI_PATH/target/aarch64-apple-ios/debug/librgblibuniffi.a $XCFRAMEWORK_PATH/ios-arm64/rgb_libFFI.framework/rgb_libFFI
-cp $RGBLIBFFI_PATH/target/lipo-ios-sim/debug/librgblibuniffi.a $XCFRAMEWORK_PATH/ios-arm64_x86_64-simulator/rgb_libFFI.framework/rgb_libFFI
-cp $RGBLIBFFI_PATH/target/lipo-macos/debug/librgblibuniffi.a $XCFRAMEWORK_PATH/macos-arm64_x86_64/rgb_libFFI.framework/rgb_libFFI
+cp $RGBLIBFFI_PATH/target/aarch64-apple-ios/$PROFILE/librgblibuniffi.a $XCFRAMEWORK_PATH/ios-arm64/rgb_libFFI.framework/rgb_libFFI
+cp $RGBLIBFFI_PATH/target/lipo-ios-sim/$PROFILE/librgblibuniffi.a $XCFRAMEWORK_PATH/ios-arm64_x86_64-simulator/rgb_libFFI.framework/rgb_libFFI
+cp $RGBLIBFFI_PATH/target/lipo-macos/$PROFILE/librgblibuniffi.a $XCFRAMEWORK_PATH/macos-arm64_x86_64/rgb_libFFI.framework/rgb_libFFI
 
 # remove unneed .h and .modulemap files
 rm Sources/RgbLib/rgb_libFFI.h
