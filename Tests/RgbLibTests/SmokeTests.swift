@@ -43,7 +43,10 @@ final class SmokeTests: XCTestCase {
             bitcoinNetwork: bitcoinNetwork,
             databaseType: .sqlite,
             maxAllocationsPerUtxo: 1,
-            supportedSchemas: [.nia, .uda, .cfa, .ifa]
+            supportedSchemas: [.nia, .uda, .cfa, .ifa, .bfa],
+            allowRecklessSchemas: false,
+            addressReuseVanilla: false,
+            addressReuseColoredAuto: false
         )
     }
 
@@ -157,9 +160,10 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(assets.uda, [])
         XCTAssertEqual(assets.cfa, [])
         XCTAssertEqual(assets.ifa, [])
+        XCTAssertEqual(assets.bfa, [])
         XCTAssertTrue(
             try wallet.listUnspents(online: nil, settledOnly: false, skipSync: true).isEmpty)
-        XCTAssertTrue(try wallet.listTransfers(assetId: nil).isEmpty)
+        XCTAssertTrue(try wallet.listTransfers(assetFilter: .anyOrNone, scope: .all).isEmpty)
         XCTAssertTrue(try wallet.listPendingVanillaTxs().isEmpty)
         XCTAssertTrue(try wallet.listTransactions(online: nil, skipSync: true).isEmpty)
     }
