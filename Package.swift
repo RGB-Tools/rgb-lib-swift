@@ -14,8 +14,8 @@ if ProcessInfo.processInfo.environment["RGB_LIB_LOCAL_XCFRAMEWORK"] == "1" {
 } else {
     rgbLibFFI = .binaryTarget(
        name: "rgb_libFFI",
-       url: "https://github.com/RGB-Tools/rgb-lib-swift/releases/download/0.3.0-beta.8/rgb_libFFI.xcframework.zip",
-       checksum: "dbcf62dce798d184096e50efa41f3a73ceee9e215572ae2b6a77d766229822ea")
+       url: "https://github.com/RGB-Tools/rgb-lib-swift/releases/download/0.3.0-beta.9/rgb_libFFI.xcframework.zip",
+       checksum: "fa4f9dc72d720f000d463dd6bfaeed4da1da3a2fe9daeec9dbdeec7c3a1eb1b0")
 }
 
 let package = Package(
