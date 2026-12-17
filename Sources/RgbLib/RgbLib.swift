@@ -1124,7 +1124,7 @@ public protocol MultisigWalletProtocol: AnyObject, Sendable {
     
     func issueAssetCfa(online: Online, name: String, details: String?, precision: UInt8, amounts: [UInt64], filePath: String?) throws  -> AssetCfa
     
-    func issueAssetIfa(online: Online, ticker: String, name: String, precision: UInt8, amounts: [UInt64], inflationAmounts: [UInt64], rejectListUrl: String?) throws  -> AssetIfa
+    func issueAssetIfa(online: Online, ticker: String?, name: String, precision: UInt8, amounts: [UInt64], inflationAmounts: [UInt64], rejectListUrl: String?) throws  -> AssetIfa
     
     func issueAssetNia(online: Online, ticker: String, name: String, precision: UInt8, amounts: [UInt64]) throws  -> AssetNia
     
@@ -1517,13 +1517,13 @@ open func issueAssetCfa(online: Online, name: String, details: String?, precisio
 })
 }
     
-open func issueAssetIfa(online: Online, ticker: String, name: String, precision: UInt8, amounts: [UInt64], inflationAmounts: [UInt64], rejectListUrl: String?)throws  -> AssetIfa  {
+open func issueAssetIfa(online: Online, ticker: String?, name: String, precision: UInt8, amounts: [UInt64], inflationAmounts: [UInt64], rejectListUrl: String?)throws  -> AssetIfa  {
     return try  FfiConverterTypeAssetIFA_lift(try rustCallWithError(FfiConverterTypeRgbLibError_lift) {
         uniffiCallStatus in
     uniffi_rgblibuniffi_fn_method_multisigwallet_issue_asset_ifa(
             self.uniffiCloneHandle(),
         FfiConverterTypeOnline_lower(online),
-        FfiConverterString.lower(ticker),
+        FfiConverterOptionString.lower(ticker),
         FfiConverterString.lower(name),
         FfiConverterUInt8.lower(precision),
         FfiConverterSequenceUInt64.lower(amounts),
@@ -2084,11 +2084,11 @@ public protocol WalletProtocol: AnyObject, Sendable {
     
     func inspectPsbt(psbt: String) throws  -> PsbtInspection
     
-    func issueAssetBfa(ticker: String, name: String, precision: UInt8, mintRights: UInt8, chainId: UInt64, contractAddress: String, rejectListAddress: String?, linkRight: Bool, linkedFromContract: String?, skipContractChecks: Bool) throws  -> AssetBfa
+    func issueAssetBfa(ticker: String?, name: String, precision: UInt8, mintRights: UInt8, chainId: UInt64, contractAddress: String, rejectListAddress: String?, linkRight: Bool, linkedFromContract: String?, skipContractChecks: Bool) throws  -> AssetBfa
     
     func issueAssetCfa(name: String, details: String?, precision: UInt8, amounts: [UInt64], filePath: String?) throws  -> AssetCfa
     
-    func issueAssetIfa(ticker: String, name: String, precision: UInt8, amounts: [UInt64], inflationAmounts: [UInt64], rejectListUrl: String?, linkRight: Bool, linkedFromContract: String?, skipContractChecks: Bool) throws  -> AssetIfa
+    func issueAssetIfa(ticker: String?, name: String, precision: UInt8, amounts: [UInt64], inflationAmounts: [UInt64], rejectListUrl: String?, linkRight: Bool, linkedFromContract: String?, skipContractChecks: Bool) throws  -> AssetIfa
     
     func issueAssetNia(ticker: String, name: String, precision: UInt8, amounts: [UInt64]) throws  -> AssetNia
     
@@ -2614,12 +2614,12 @@ open func inspectPsbt(psbt: String)throws  -> PsbtInspection  {
 })
 }
     
-open func issueAssetBfa(ticker: String, name: String, precision: UInt8, mintRights: UInt8, chainId: UInt64, contractAddress: String, rejectListAddress: String?, linkRight: Bool, linkedFromContract: String?, skipContractChecks: Bool)throws  -> AssetBfa  {
+open func issueAssetBfa(ticker: String?, name: String, precision: UInt8, mintRights: UInt8, chainId: UInt64, contractAddress: String, rejectListAddress: String?, linkRight: Bool, linkedFromContract: String?, skipContractChecks: Bool)throws  -> AssetBfa  {
     return try  FfiConverterTypeAssetBFA_lift(try rustCallWithError(FfiConverterTypeRgbLibError_lift) {
         uniffiCallStatus in
     uniffi_rgblibuniffi_fn_method_wallet_issue_asset_bfa(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(ticker),
+        FfiConverterOptionString.lower(ticker),
         FfiConverterString.lower(name),
         FfiConverterUInt8.lower(precision),
         FfiConverterUInt8.lower(mintRights),
@@ -2647,12 +2647,12 @@ open func issueAssetCfa(name: String, details: String?, precision: UInt8, amount
 })
 }
     
-open func issueAssetIfa(ticker: String, name: String, precision: UInt8, amounts: [UInt64], inflationAmounts: [UInt64], rejectListUrl: String?, linkRight: Bool, linkedFromContract: String?, skipContractChecks: Bool)throws  -> AssetIfa  {
+open func issueAssetIfa(ticker: String?, name: String, precision: UInt8, amounts: [UInt64], inflationAmounts: [UInt64], rejectListUrl: String?, linkRight: Bool, linkedFromContract: String?, skipContractChecks: Bool)throws  -> AssetIfa  {
     return try  FfiConverterTypeAssetIFA_lift(try rustCallWithError(FfiConverterTypeRgbLibError_lift) {
         uniffiCallStatus in
     uniffi_rgblibuniffi_fn_method_wallet_issue_asset_ifa(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(ticker),
+        FfiConverterOptionString.lower(ticker),
         FfiConverterString.lower(name),
         FfiConverterUInt8.lower(precision),
         FfiConverterSequenceUInt64.lower(amounts),
@@ -3024,7 +3024,7 @@ public func FfiConverterTypeWallet_lift(_ handle: UInt64) throws -> Wallet {
 
 public struct AssetBfa: Equatable, Hashable {
     public var assetId: String
-    public var ticker: String
+    public var ticker: String?
     public var name: String
     public var details: String?
     public var precision: UInt8
@@ -3038,7 +3038,7 @@ public struct AssetBfa: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(assetId: String, ticker: String, name: String, details: String?, precision: UInt8, knownCirculatingSupply: UInt64, timestamp: Int64, addedAt: Int64, balance: Balance, media: Media?, bridgeLocation: RgbBridgeLocationInfo, rejectList: RgbRejectListInfo?) {
+    public init(assetId: String, ticker: String?, name: String, details: String?, precision: UInt8, knownCirculatingSupply: UInt64, timestamp: Int64, addedAt: Int64, balance: Balance, media: Media?, bridgeLocation: RgbBridgeLocationInfo, rejectList: RgbRejectListInfo?) {
         self.assetId = assetId
         self.ticker = ticker
         self.name = name
@@ -3070,7 +3070,7 @@ public struct FfiConverterTypeAssetBFA: FfiConverterRustBuffer {
         return
             try AssetBfa(
                 assetId: FfiConverterString.read(from: &buf), 
-                ticker: FfiConverterString.read(from: &buf), 
+                ticker: FfiConverterOptionString.read(from: &buf), 
                 name: FfiConverterString.read(from: &buf), 
                 details: FfiConverterOptionString.read(from: &buf), 
                 precision: FfiConverterUInt8.read(from: &buf), 
@@ -3086,7 +3086,7 @@ public struct FfiConverterTypeAssetBFA: FfiConverterRustBuffer {
 
     public static func write(_ value: AssetBfa, into buf: inout [UInt8]) {
         FfiConverterString.write(value.assetId, into: &buf)
-        FfiConverterString.write(value.ticker, into: &buf)
+        FfiConverterOptionString.write(value.ticker, into: &buf)
         FfiConverterString.write(value.name, into: &buf)
         FfiConverterOptionString.write(value.details, into: &buf)
         FfiConverterUInt8.write(value.precision, into: &buf)
@@ -3200,7 +3200,7 @@ public func FfiConverterTypeAssetCFA_lift(_ buf: RustBuffer) throws -> AssetCfa 
 
 public struct AssetIfa: Equatable, Hashable {
     public var assetId: String
-    public var ticker: String
+    public var ticker: String?
     public var name: String
     public var details: String?
     public var precision: UInt8
@@ -3215,7 +3215,7 @@ public struct AssetIfa: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(assetId: String, ticker: String, name: String, details: String?, precision: UInt8, initialSupply: UInt64, maxSupply: UInt64, knownCirculatingSupply: UInt64, timestamp: Int64, addedAt: Int64, balance: Balance, media: Media?, rejectList: RgbRejectListInfo?) {
+    public init(assetId: String, ticker: String?, name: String, details: String?, precision: UInt8, initialSupply: UInt64, maxSupply: UInt64, knownCirculatingSupply: UInt64, timestamp: Int64, addedAt: Int64, balance: Balance, media: Media?, rejectList: RgbRejectListInfo?) {
         self.assetId = assetId
         self.ticker = ticker
         self.name = name
@@ -3248,7 +3248,7 @@ public struct FfiConverterTypeAssetIFA: FfiConverterRustBuffer {
         return
             try AssetIfa(
                 assetId: FfiConverterString.read(from: &buf), 
-                ticker: FfiConverterString.read(from: &buf), 
+                ticker: FfiConverterOptionString.read(from: &buf), 
                 name: FfiConverterString.read(from: &buf), 
                 details: FfiConverterOptionString.read(from: &buf), 
                 precision: FfiConverterUInt8.read(from: &buf), 
@@ -3265,7 +3265,7 @@ public struct FfiConverterTypeAssetIFA: FfiConverterRustBuffer {
 
     public static func write(_ value: AssetIfa, into buf: inout [UInt8]) {
         FfiConverterString.write(value.assetId, into: &buf)
-        FfiConverterString.write(value.ticker, into: &buf)
+        FfiConverterOptionString.write(value.ticker, into: &buf)
         FfiConverterString.write(value.name, into: &buf)
         FfiConverterOptionString.write(value.details, into: &buf)
         FfiConverterUInt8.write(value.precision, into: &buf)
@@ -3825,14 +3825,14 @@ public func FfiConverterTypeBurnBeginResult_lift(_ buf: RustBuffer) throws -> Bu
 
 
 public struct BurnDetails: Equatable, Hashable {
-    public var fasciaPath: String
+    public var fasciaPath: String?
     public var minConfirmations: UInt8
     public var entropy: UInt64
     public var burnReason: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(fasciaPath: String, minConfirmations: UInt8, entropy: UInt64, burnReason: String?) {
+    public init(fasciaPath: String?, minConfirmations: UInt8, entropy: UInt64, burnReason: String?) {
         self.fasciaPath = fasciaPath
         self.minConfirmations = minConfirmations
         self.entropy = entropy
@@ -3855,7 +3855,7 @@ public struct FfiConverterTypeBurnDetails: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BurnDetails {
         return
             try BurnDetails(
-                fasciaPath: FfiConverterString.read(from: &buf), 
+                fasciaPath: FfiConverterOptionString.read(from: &buf), 
                 minConfirmations: FfiConverterUInt8.read(from: &buf), 
                 entropy: FfiConverterUInt64.read(from: &buf), 
                 burnReason: FfiConverterOptionString.read(from: &buf)
@@ -3863,7 +3863,7 @@ public struct FfiConverterTypeBurnDetails: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: BurnDetails, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.fasciaPath, into: &buf)
+        FfiConverterOptionString.write(value.fasciaPath, into: &buf)
         FfiConverterUInt8.write(value.minConfirmations, into: &buf)
         FfiConverterUInt64.write(value.entropy, into: &buf)
         FfiConverterOptionString.write(value.burnReason, into: &buf)
@@ -4337,13 +4337,13 @@ public func FfiConverterTypeInflateBeginResult_lift(_ buf: RustBuffer) throws ->
 
 
 public struct InflateDetails: Equatable, Hashable {
-    public var fasciaPath: String
+    public var fasciaPath: String?
     public var minConfirmations: UInt8
     public var entropy: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(fasciaPath: String, minConfirmations: UInt8, entropy: UInt64) {
+    public init(fasciaPath: String?, minConfirmations: UInt8, entropy: UInt64) {
         self.fasciaPath = fasciaPath
         self.minConfirmations = minConfirmations
         self.entropy = entropy
@@ -4365,14 +4365,14 @@ public struct FfiConverterTypeInflateDetails: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InflateDetails {
         return
             try InflateDetails(
-                fasciaPath: FfiConverterString.read(from: &buf), 
+                fasciaPath: FfiConverterOptionString.read(from: &buf), 
                 minConfirmations: FfiConverterUInt8.read(from: &buf), 
                 entropy: FfiConverterUInt64.read(from: &buf)
         )
     }
 
     public static func write(_ value: InflateDetails, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.fasciaPath, into: &buf)
+        FfiConverterOptionString.write(value.fasciaPath, into: &buf)
         FfiConverterUInt8.write(value.minConfirmations, into: &buf)
         FfiConverterUInt64.write(value.entropy, into: &buf)
     }
@@ -4667,13 +4667,13 @@ public func FfiConverterTypeLinkBeginResult_lift(_ buf: RustBuffer) throws -> Li
 
 
 public struct LinkDetails: Equatable, Hashable {
-    public var fasciaPath: String
+    public var fasciaPath: String?
     public var minConfirmations: UInt8
     public var entropy: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(fasciaPath: String, minConfirmations: UInt8, entropy: UInt64) {
+    public init(fasciaPath: String?, minConfirmations: UInt8, entropy: UInt64) {
         self.fasciaPath = fasciaPath
         self.minConfirmations = minConfirmations
         self.entropy = entropy
@@ -4695,14 +4695,14 @@ public struct FfiConverterTypeLinkDetails: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LinkDetails {
         return
             try LinkDetails(
-                fasciaPath: FfiConverterString.read(from: &buf), 
+                fasciaPath: FfiConverterOptionString.read(from: &buf), 
                 minConfirmations: FfiConverterUInt8.read(from: &buf), 
                 entropy: FfiConverterUInt64.read(from: &buf)
         )
     }
 
     public static func write(_ value: LinkDetails, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.fasciaPath, into: &buf)
+        FfiConverterOptionString.write(value.fasciaPath, into: &buf)
         FfiConverterUInt8.write(value.minConfirmations, into: &buf)
         FfiConverterUInt64.write(value.entropy, into: &buf)
     }
@@ -5698,13 +5698,13 @@ public struct PsbtInspection: Equatable, Hashable {
     public var outputs: [PsbtOutputInfo]
     public var totalInputSat: UInt64
     public var totalOutputSat: UInt64
-    public var feeSat: UInt64
+    public var feeSat: UInt64?
     public var signatureCount: UInt16
     public var sizeVbytes: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(txid: String, inputs: [PsbtInputInfo], outputs: [PsbtOutputInfo], totalInputSat: UInt64, totalOutputSat: UInt64, feeSat: UInt64, signatureCount: UInt16, sizeVbytes: UInt64) {
+    public init(txid: String, inputs: [PsbtInputInfo], outputs: [PsbtOutputInfo], totalInputSat: UInt64, totalOutputSat: UInt64, feeSat: UInt64?, signatureCount: UInt16, sizeVbytes: UInt64) {
         self.txid = txid
         self.inputs = inputs
         self.outputs = outputs
@@ -5736,7 +5736,7 @@ public struct FfiConverterTypePsbtInspection: FfiConverterRustBuffer {
                 outputs: FfiConverterSequenceTypePsbtOutputInfo.read(from: &buf), 
                 totalInputSat: FfiConverterUInt64.read(from: &buf), 
                 totalOutputSat: FfiConverterUInt64.read(from: &buf), 
-                feeSat: FfiConverterUInt64.read(from: &buf), 
+                feeSat: FfiConverterOptionUInt64.read(from: &buf), 
                 signatureCount: FfiConverterUInt16.read(from: &buf), 
                 sizeVbytes: FfiConverterUInt64.read(from: &buf)
         )
@@ -5748,7 +5748,7 @@ public struct FfiConverterTypePsbtInspection: FfiConverterRustBuffer {
         FfiConverterSequenceTypePsbtOutputInfo.write(value.outputs, into: &buf)
         FfiConverterUInt64.write(value.totalInputSat, into: &buf)
         FfiConverterUInt64.write(value.totalOutputSat, into: &buf)
-        FfiConverterUInt64.write(value.feeSat, into: &buf)
+        FfiConverterOptionUInt64.write(value.feeSat, into: &buf)
         FfiConverterUInt16.write(value.signatureCount, into: &buf)
         FfiConverterUInt64.write(value.sizeVbytes, into: &buf)
     }
@@ -6819,14 +6819,14 @@ public func FfiConverterTypeSendBeginResult_lift(_ buf: RustBuffer) throws -> Se
 
 
 public struct SendDetails: Equatable, Hashable {
-    public var fasciaPath: String
+    public var fasciaPath: String?
     public var minConfirmations: UInt8
     public var entropy: UInt64
     public var isDonation: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(fasciaPath: String, minConfirmations: UInt8, entropy: UInt64, isDonation: Bool) {
+    public init(fasciaPath: String?, minConfirmations: UInt8, entropy: UInt64, isDonation: Bool) {
         self.fasciaPath = fasciaPath
         self.minConfirmations = minConfirmations
         self.entropy = entropy
@@ -6849,7 +6849,7 @@ public struct FfiConverterTypeSendDetails: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SendDetails {
         return
             try SendDetails(
-                fasciaPath: FfiConverterString.read(from: &buf), 
+                fasciaPath: FfiConverterOptionString.read(from: &buf), 
                 minConfirmations: FfiConverterUInt8.read(from: &buf), 
                 entropy: FfiConverterUInt64.read(from: &buf), 
                 isDonation: FfiConverterBool.read(from: &buf)
@@ -6857,7 +6857,7 @@ public struct FfiConverterTypeSendDetails: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: SendDetails, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.fasciaPath, into: &buf)
+        FfiConverterOptionString.write(value.fasciaPath, into: &buf)
         FfiConverterUInt8.write(value.minConfirmations, into: &buf)
         FfiConverterUInt64.write(value.entropy, into: &buf)
         FfiConverterBool.write(value.isDonation, into: &buf)
@@ -14413,7 +14413,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_rgblibuniffi_checksum_method_multisigwallet_issue_asset_cfa() != 47404) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_rgblibuniffi_checksum_method_multisigwallet_issue_asset_ifa() != 57494) {
+    if (uniffi_rgblibuniffi_checksum_method_multisigwallet_issue_asset_ifa() != 7200) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_rgblibuniffi_checksum_method_multisigwallet_issue_asset_nia() != 61156) {
@@ -14569,13 +14569,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_rgblibuniffi_checksum_method_wallet_inspect_psbt() != 62216) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_rgblibuniffi_checksum_method_wallet_issue_asset_bfa() != 17523) {
+    if (uniffi_rgblibuniffi_checksum_method_wallet_issue_asset_bfa() != 64253) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_rgblibuniffi_checksum_method_wallet_issue_asset_cfa() != 60881) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_rgblibuniffi_checksum_method_wallet_issue_asset_ifa() != 45285) {
+    if (uniffi_rgblibuniffi_checksum_method_wallet_issue_asset_ifa() != 51550) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_rgblibuniffi_checksum_method_wallet_issue_asset_nia() != 53069) {
